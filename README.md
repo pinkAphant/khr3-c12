@@ -37,7 +37,7 @@ console.log(poseEq(pose, first)); // true — zero drift around 6 triangles
 
 ## 2. Procedural Settlements Along Any `RoadLike` Spline
 
-`planSettlement(road, tier, seed, options?)` places modular C12 buildings (`FoundationSquare`, `Wall`, `Doorway`, `DoorLeaf` with `DOOR_HINGE_SPEC`, `Floor` with stairwell cutouts, repeatable `Stairs`, `Roof`) and anchored `Street` pads (`settlement.streets`) along any structural `RoadLike` spline (`at(s) -> { s, pos, tangent, left }`), keeping doors facing the road and every rotated building/street OBB clear of the carriageway and neighbors. `instanceBatches(pieces)` packs one column-major `Float32Array` per `PieceKind` for `THREE.InstancedMesh`:
+`planSettlement(road, tier, seed, options?)` places modular C12 buildings (`FoundationSquare`, `Wall`, `Doorway`, `DoorLeaf`, `Floor` with stairwell cutouts, repeatable `Stairs`, `Roof`) and anchored `Street` pads (`settlement.streets`) along any structural `RoadLike` spline (`at(s) -> { s, pos, tangent, left }`), keeping doors facing the road and every rotated building/street OBB clear of the carriageway and neighbors. `instanceBatches(pieces)` packs one column-major `Float32Array` per `PieceKind` for `THREE.InstancedMesh`:
 
 | Tier (seed 77) | Buildings | Street Pads | Total Pieces | Max Storeys | `InstancedMesh` Batches |
 | --- | --- | --- | --- | --- | --- |

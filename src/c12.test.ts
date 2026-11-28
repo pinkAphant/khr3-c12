@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-    DOOR_HINGE_SPEC,
     Ex,
     HALF,
     HALF_ROOT3,
@@ -96,8 +95,6 @@ describe("@khr3/c12 exact cyclotomic lattice", () => {
     it("enforces 3.0 m module dimensions, stairwell ceiling clearance, and exact 0.5 sin(30°) instancing", () => {
         assert.equal(SIDE_METRES, 3);
         assert.equal(STOREY_METRES, 3);
-        assert.equal(DOOR_HINGE_SPEC.openingWidthM, 0.9);
-        assert.equal(DOOR_HINGE_SPEC.openingHeightM, 2.1);
 
         const basePose = latticePose(0, 0, 0);
         const placed: PlacedPiece[] = [];

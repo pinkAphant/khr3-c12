@@ -46,29 +46,6 @@ export const SIDE_METRES = stepsToFloat(MODULE_STEPS);
 export const STOREY: Exact = MODULE;
 export const STOREY_METRES = stepsToFloat(MODULE_STEPS);
 
-export interface DoorHingeSpec {
-    readonly openingWidthM: number;
-    readonly openingHeightM: number;
-    readonly hingeOffsetLocal: readonly [number, number, number];
-    readonly axisLocal: readonly [number, number, number];
-    readonly limitsRad: readonly [number, number];
-    readonly massKg: number;
-    readonly stiffness: number;
-    readonly damping: number;
-}
-
-/** Matches CubicWave `door_hinged_single_900x2100.glb` KHR revolute door leaf contract. */
-export const DOOR_HINGE_SPEC: DoorHingeSpec = Object.freeze<DoorHingeSpec>({
-    openingWidthM: 0.9,
-    openingHeightM: 2.1,
-    hingeOffsetLocal: [-0.45, 0, 0],
-    axisLocal: [0, 1, 0],
-    limitsRad: [0, Math.PI / 2],
-    massKg: 36.5,
-    stiffness: 180,
-    damping: 18,
-});
-
 export interface PiecePose {
     pos: ExactVec3;
     yaw: Yaw;

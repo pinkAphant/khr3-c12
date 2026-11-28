@@ -25,7 +25,6 @@ import {
   planSettlement,
   instanceBatches,
   mergeBatches,
-  DOOR_HINGE_SPEC,
   TIER_RULES,
 } from "@khr3/c12";
 ```
@@ -162,20 +161,9 @@ export interface PlacedPiece {
   kind: PieceKind;
   pose: PiecePose;
 }
-
-export interface DoorHingeSpec {
-  readonly openingWidthM: number;
-  readonly openingHeightM: number;
-  readonly hingeOffsetLocal: readonly [number, number, number];
-  readonly axisLocal: readonly [number, number, number];
-  readonly limitsRad: readonly [number, number];
-  readonly massKg: number;
-  readonly stiffness: number;
-  readonly damping: number;
-}
 ```
 
-### Piece Constants & `DOOR_HINGE_SPEC`
+### Piece Constants
 
 | Export | Value | Description |
 | --- | --- | --- |
@@ -183,19 +171,6 @@ export interface DoorHingeSpec {
 | `STOREY`, `STOREY_METRES` | `MODULE` / `3` | Storey height (`3 m`) |
 | `TRI_EDGE_YAWS` | `[6, 2, 10]` | Equilateral triangle edge socket yaws |
 | `TRI_CORNER_YAWS` | `[0, 4, 8]` | Equilateral triangle corner yaws |
-
-`DOOR_HINGE_SPEC` defines the standard `0.9 m × 2.1 m` C12 doorway leaf revolute hinge contract (verified in [src/c12.test.ts](../src/c12.test.ts)):
-
-| Field | Value |
-| --- | --- |
-| `openingWidthM` | `0.9` |
-| `openingHeightM` | `2.1` |
-| `hingeOffsetLocal` | `[-0.45, 0, 0]` |
-| `axisLocal` | `[0, 1, 0]` |
-| `limitsRad` | `[0, Math.PI / 2]` |
-| `massKg` | `36.5` |
-| `stiffness` | `180` |
-| `damping` | `18` |
 
 ### Piece Functions
 
