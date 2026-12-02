@@ -130,7 +130,7 @@ export interface ExactTransformJSON {
 | `tToJSON`, `tFromJSON` | `(t: ExactTransform) => ExactTransformJSON` / `(j: ExactTransformJSON) => ExactTransform` | Exact transform JSON serialization |
 | `latticePoint`, `alongYaw`, `acrossYaw`, `turtleMove` | lattice builders | Exact step movement |
 | `stepsToFloat`, `latticeToFloat`, `floatToSteps`, `floatToExact` | conversions | Step/metre conversions (`floatToExact` quantizes to `2^-20 m`) |
-| `nearestYaw`, `yawToFloat`, `yawToQuaternion`, `slopeToFloat`, `tiltToFloat` | helpers | Angle/slope helpers |
+| `nearestYaw`, `yawToFloat`, `yawToQuaternion`, `yawStepToQuaternion`, `slopeToFloat`, `tiltToFloat` | helpers | Angle, `0..11` yaw-step quaternion, and slope helpers |
 
 ## Pieces & Socket Snapping (`pieces` & `piecePlacement`)
 

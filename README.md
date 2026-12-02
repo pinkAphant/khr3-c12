@@ -8,7 +8,7 @@ Exact architectural grid & procedural town layout for `@khr3/core` and `Kolmo`: 
 
 - Full API & integration reference: [docs/api-reference.md](./docs/api-reference.md)
 - Runnable example: [example/index.ts](./example/index.ts)
-- Source modules: [src/scalar.ts](./src/scalar.ts), [src/rotation.ts](./src/rotation.ts), [src/transform.ts](./src/transform.ts), [src/pieces.ts](./src/pieces.ts), [src/piecePlacement.ts](./src/piecePlacement.ts), [src/footprint.ts](./src/footprint.ts), [src/settlements.ts](./src/settlements.ts), [src/instancing.ts](./src/instancing.ts)
+- Source modules: [src/index.ts](./src/index.ts), [src/scalar.ts](./src/scalar.ts), [src/rotation.ts](./src/rotation.ts), [src/transform.ts](./src/transform.ts), [src/pieces.ts](./src/pieces.ts), [src/piecePlacement.ts](./src/piecePlacement.ts), [src/footprint.ts](./src/footprint.ts), [src/settlements.ts](./src/settlements.ts), [src/instancing.ts](./src/instancing.ts)
 
 ## Install
 
