@@ -1,6 +1,6 @@
 # `@khr3/c12` API and Configuration Guide
 
-This guide documents the public `@khr3/c12` API, exact cyclotomic $\mathbb{Z}[1/2, \sqrt{3}]$ types, coordinate conventions, piece sockets, settlement rules, and `InstancedMesh` batching helpers.
+This guide documents the public `@khr3/c12` API ([`../src/index.ts`](../src/index.ts)), exact cyclotomic $\mathbb{Z}[1/2, \sqrt{3}]$ types ([`../src/scalar.ts`](../src/scalar.ts), [`../src/rotation.ts`](../src/rotation.ts), [`../src/transform.ts`](../src/transform.ts)), piece sockets ([`../src/pieces.ts`](../src/pieces.ts), [`../src/piecePlacement.ts`](../src/piecePlacement.ts)), settlement rules ([`../src/footprint.ts`](../src/footprint.ts), [`../src/settlements.ts`](../src/settlements.ts)), and `InstancedMesh` batching helpers ([`../src/instancing.ts`](../src/instancing.ts)).
 
 ## Import Paths
 

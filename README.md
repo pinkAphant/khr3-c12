@@ -4,7 +4,7 @@ Exact architectural grid & procedural town layout for `@khr3/core` and `Kolmo`: 
 
 - **Why "C12"?** Twelve `30°` yaw steps (`yaw 0..11`) over exact $\mathbb{Z}[1/2, \sqrt{3}]$ coordinates — a ring of 6 equilateral triangle foundations closes on itself with **zero floating-point drift** (`poseEq(pose, first) === true`).
 - **Right-handed SI**: `+Y` up, `yaw = 0` faces `+Z`, positive yaw turns `+Z` toward `+X` in `30°` increments.
-- **Zero dependencies & zero `koota`**: Consumes any structural `RoadLike` spline (`{ halfWidth, length, at(s) }`, such as `growRoad` from `@pinkaphant/kolmo/world`).
+- **Zero dependencies & zero `koota`**: Consumes any structural `RoadLike` spline (`{ halfWidth, length, at(s) }`, such as `growRoad` from `@khr3/roads`).
 
 - Full API & integration reference: [docs/api-reference.md](./docs/api-reference.md)
 - Runnable example: [example/index.ts](./example/index.ts)
@@ -52,7 +52,7 @@ console.log(poseEq(pose, first)); // true — zero drift around 6 triangles
 ```ts
 import { instanceBatches, planSettlement, type RoadLike } from "@khr3/c12";
 
-// Works with Kolmo's `growRoad(seed, opts)` or any custom spline implementing RoadLike:
+// Works with @khr3/roads `growRoad(seed, opts)` or any custom spline implementing RoadLike:
 const straightRoad: RoadLike = {
   halfWidth: 4,
   length: 600,
