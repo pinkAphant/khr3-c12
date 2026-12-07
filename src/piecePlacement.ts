@@ -79,67 +79,141 @@ function slabsOverlap2D(aKind: PieceKind, aPose: PiecePose, bKind: PieceKind, bP
     return true;
 }
 
-/** Whether a piece may be placed at a pose, given what stands already. */
-export function canPlace(existing: readonly PlacedPiece[], kind: PieceKind, rawPose: PiecePose): { ok: boolean; reason: string } {
+export interface IndexedSlabEntry {
+    readonly kind: PieceKind;
+    readonly pose: PiecePose;
+    readonly groundPad: boolean;
+}
+
+/**
+ * Incremental exact C12 occupancy index for zero-allocation interactive cursor snapping
+ * and authoritative room placement validation.
+ */
+export interface PlacementIndex {
+    readonly pieces: PlacedPiece[];
+    readonly slabs: IndexedSlabEntry[];
+    readonly wallEdgeKeys: Set<string>;
+    readonly edgePieceKindByKey: Map<string, PieceKind>;
+    readonly doorwayEdgeKeys: Set<string>;
+    readonly doorLeafEdgeKeys: Set<string>;
+    readonly baseEdgeKeys: Set<string>;
+    readonly slabEdgesByKind: Map<PieceKind, Array<{ yaw: Yaw; edges: ReadonlySet<string> }>>;
+    readonly triTopBases: Map<string, PlacedPiece>;
+    readonly sqTopBases: Map<string, PlacedPiece>;
+    readonly sqCellBases: Map<string, PlacedPiece>;
+    readonly stairByPos: Map<string, PlacedPiece>;
+    readonly floorOrRoofKeys: Set<string>;
+}
+
+/** Indexes a single placed piece into `index` in O(1) exact cyclotomic key operations. */
+export function addPieceToPlacementIndex(index: PlacementIndex, p: PlacedPiece): void {
+    const pPose: PiecePose = { pos: p.pose.pos, yaw: wrapYaw(p.pose.yaw) };
+    const normalized: PlacedPiece = pPose.yaw === p.pose.yaw ? p : { ...p, pose: pPose };
+    index.pieces.push(normalized);
+
+    if (isSlab(p.kind)) {
+        index.slabs.push({ kind: p.kind, pose: pPose, groundPad: isGroundPad(p.kind) });
+    }
+    if (isEdgePiece(p.kind)) {
+        const edgeKey = canonicalEdgeKey(pPose.pos, pPose.yaw);
+        index.wallEdgeKeys.add(edgeKey);
+        if (!index.edgePieceKindByKey.has(edgeKey)) {
+            index.edgePieceKindByKey.set(edgeKey, p.kind);
+        }
+        if (p.kind === "Doorway") {
+            index.doorwayEdgeKeys.add(edgeKey);
+        }
+    } else if (p.kind === "DoorLeaf") {
+        index.doorLeafEdgeKeys.add(canonicalEdgeKey(pPose.pos, pPose.yaw));
+    }
+    if (p.kind === "Floor" || p.kind === "Roof") {
+        index.floorOrRoofKeys.add(exactVecKey(pPose.pos));
+    }
+    if (p.kind === "Stairs") {
+        const stairKey = exactVecKey(pPose.pos);
+        if (!index.stairByPos.has(stairKey)) {
+            index.stairByPos.set(stairKey, normalized);
+        }
+    }
+    if (p.kind === "Floor" || p.kind === "Roof" || p.kind === "FloorTriangle" || p.kind === "RoofTriangle") {
+        const tmpl: PieceKind = isTriangleSlab(p.kind) ? "FoundationTriangle" : "FoundationSquare";
+        const edges = new Set<string>();
+        for (const s of worldSockets(tmpl, pPose)) {
+            if (s.kind === "edge")
+                edges.add(canonicalEdgeKey(s.mid, s.yaw));
+        }
+        let list = index.slabEdgesByKind.get(p.kind);
+        if (!list) {
+            list = [];
+            index.slabEdgesByKind.set(p.kind, list);
+        }
+        list.push({ yaw: pPose.yaw, edges });
+    }
+    if (p.kind === "FoundationSquare" || p.kind === "FoundationTriangle" || p.kind === "Floor" || p.kind === "FloorTriangle") {
+        const tri = isTriangleSlab(p.kind);
+        for (const s of worldSockets(p.kind, pPose)) {
+            if (s.kind === "edge")
+                index.baseEdgeKeys.add(canonicalEdgeKey(s.mid, s.yaw));
+            else if (s.kind === "top")
+                (tri ? index.triTopBases : index.sqTopBases).set(exactVecKey(s.mid), normalized);
+            else if (s.kind === "cell" && !tri)
+                index.sqCellBases.set(exactVecKey(s.mid), normalized);
+        }
+    }
+}
+
+/** Builds a reusable exact C12 `PlacementIndex` from `existing` pieces. */
+export function createPlacementIndex(existing: readonly PlacedPiece[] = []): PlacementIndex {
+    const index: PlacementIndex = {
+        pieces: [],
+        slabs: [],
+        wallEdgeKeys: new Set<string>(),
+        edgePieceKindByKey: new Map<string, PieceKind>(),
+        doorwayEdgeKeys: new Set<string>(),
+        doorLeafEdgeKeys: new Set<string>(),
+        baseEdgeKeys: new Set<string>(),
+        slabEdgesByKind: new Map<PieceKind, Array<{ yaw: Yaw; edges: ReadonlySet<string> }>>(),
+        triTopBases: new Map<string, PlacedPiece>(),
+        sqTopBases: new Map<string, PlacedPiece>(),
+        sqCellBases: new Map<string, PlacedPiece>(),
+        stairByPos: new Map<string, PlacedPiece>(),
+        floorOrRoofKeys: new Set<string>(),
+    };
+    for (const p of existing) {
+        addPieceToPlacementIndex(index, p);
+    }
+    return index;
+}
+
+/**
+ * Validates whether `kind` can be placed at `rawPose` using a pre-built `PlacementIndex`
+ * without per-call Set/Map allocations across existing pieces.
+ */
+export function canPlaceWithIndex(index: PlacementIndex, kind: PieceKind, rawPose: PiecePose): { ok: boolean; reason: string } {
     const pose: PiecePose = { pos: rawPose.pos, yaw: wrapYaw(rawPose.yaw) };
     const groundPad = isGroundPad(kind);
     const slab = isSlab(kind);
-    const here: Socket = { kind: "edge", mid: pose.pos, yaw: pose.yaw };
+    const poseKey = exactVecKey(pose.pos);
 
-    const wallEdgeKeys = new Set<string>();
-    const baseEdgeKeys = new Set<string>();
-    const slabEdgesByKind = new Map<PieceKind, Array<{ yaw: Yaw; edges: ReadonlySet<string> }>>();
-    const triTopBases = new Map<string, PlacedPiece>();
-    const sqTopBases = new Map<string, PlacedPiece>();
-    const sqCellBases = new Map<string, PlacedPiece>();
-    const stairByPos = new Map<string, PlacedPiece>();
-    const floorOrRoofKeys = new Set<string>();
-
-    for (const p of existing) {
-        const pPose: PiecePose = { pos: p.pose.pos, yaw: wrapYaw(p.pose.yaw) };
-        if (isEdgePiece(p.kind))
-            wallEdgeKeys.add(canonicalEdgeKey(pPose.pos, pPose.yaw));
-        if (p.kind === "Floor" || p.kind === "Roof")
-            floorOrRoofKeys.add(exactVecKey(pPose.pos));
-        if (p.kind === "Stairs")
-            stairByPos.set(exactVecKey(pPose.pos), p);
-        if (p.kind === "Floor" || p.kind === "Roof" || p.kind === "FloorTriangle" || p.kind === "RoofTriangle") {
-            const tmpl: PieceKind = isTriangleSlab(p.kind) ? "FoundationTriangle" : "FoundationSquare";
-            const edges = new Set<string>();
-            for (const s of worldSockets(tmpl, pPose)) {
-                if (s.kind === "edge")
-                    edges.add(canonicalEdgeKey(s.mid, s.yaw));
-            }
-            let list = slabEdgesByKind.get(p.kind);
-            if (!list) {
-                list = [];
-                slabEdgesByKind.set(p.kind, list);
-            }
-            list.push({ yaw: pPose.yaw, edges });
-        }
-        if (p.kind === "FoundationSquare" || p.kind === "FoundationTriangle" || p.kind === "Floor" || p.kind === "FloorTriangle") {
-            const tri = isTriangleSlab(p.kind);
-            for (const s of worldSockets(p.kind, pPose)) {
-                if (s.kind === "edge")
-                    baseEdgeKeys.add(canonicalEdgeKey(s.mid, s.yaw));
-                else if (s.kind === "top")
-                    (tri ? triTopBases : sqTopBases).set(exactVecKey(s.mid), p);
-                else if (s.kind === "cell" && !tri)
-                    sqCellBases.set(exactVecKey(s.mid), p);
+    if (slab) {
+        for (const s of index.slabs) {
+            const band = groundPad && s.groundPad ? STOREY : SLAB_CLEARANCE;
+            if (cmp(abs(sub(s.pose.pos.y, pose.pos.y)), band) < 0 && slabsOverlap2D(s.kind, s.pose, kind, pose)) {
+                return { ok: false, reason: `a ${s.kind} already stands there` };
             }
         }
-
-        if (slab && isSlab(p.kind)) {
-            const band = groundPad && isGroundPad(p.kind) ? STOREY : SLAB_CLEARANCE;
-            if (cmp(abs(sub(pPose.pos.y, pose.pos.y)), band) < 0 && slabsOverlap2D(p.kind, pPose, kind, pose)) {
-                return { ok: false, reason: `a ${p.kind} already stands there` };
-            }
+    } else if (isEdgePiece(kind)) {
+        const occupiedKind = index.edgePieceKindByKey.get(canonicalEdgeKey(pose.pos, pose.yaw));
+        if (occupiedKind !== undefined) {
+            return { ok: false, reason: `a ${occupiedKind} already stands there` };
         }
-        else if ((isEdgePiece(kind) && isEdgePiece(p.kind)) || (kind === "DoorLeaf" && p.kind === "DoorLeaf")) {
-            if (sameEdge({ kind: "edge", mid: pPose.pos, yaw: pPose.yaw }, here))
-                return { ok: false, reason: `a ${p.kind} already stands there` };
+    } else if (kind === "DoorLeaf") {
+        const edgeKey = canonicalEdgeKey(pose.pos, pose.yaw);
+        if (index.doorLeafEdgeKeys.has(edgeKey)) {
+            return { ok: false, reason: "a DoorLeaf already stands there" };
         }
-        else if (kind === "Stairs" && p.kind === "Stairs" && vEq(pPose.pos, pose.pos)) {
+    } else if (kind === "Stairs") {
+        if (index.stairByPos.has(poseKey)) {
             return { ok: false, reason: "a Stairs already stands there" };
         }
     }
@@ -148,24 +222,24 @@ export function canPlace(existing: readonly PlacedPiece[], kind: PieceKind, rawP
         return { ok: true, reason: "" };
 
     if (kind === "DoorLeaf") {
-        const framed = existing.some((p) => p.kind === "Doorway" && sameEdge({ kind: "edge", mid: p.pose.pos, yaw: p.pose.yaw }, here));
+        const framed = index.doorwayEdgeKeys.has(canonicalEdgeKey(pose.pos, pose.yaw));
         return framed ? { ok: true, reason: "" } : { ok: false, reason: "a DoorLeaf needs a Doorway at the same edge" };
     }
 
     const oneStoreyUp = vec(ZERO, STOREY, ZERO);
     if (isEdgePiece(kind)) {
         const hereEdgeKey = canonicalEdgeKey(pose.pos, pose.yaw);
-        const heldByBase = baseEdgeKeys.has(hereEdgeKey);
+        const heldByBase = index.baseEdgeKeys.has(hereEdgeKey);
         const lowerEdgeKey = canonicalEdgeKey(vSub(pose.pos, oneStoreyUp), pose.yaw);
-        const heldByWall = wallEdgeKeys.has(lowerEdgeKey);
+        const heldByWall = index.wallEdgeKeys.has(lowerEdgeKey);
         return heldByBase || heldByWall ? { ok: true, reason: "" } : { ok: false, reason: `a ${kind} needs a foundation, floor, or wall below` };
     }
 
     const hasEdgeWall = (cellKind: PieceKind, cellPose: PiecePose): boolean =>
-        worldSockets(cellKind, cellPose).some((e) => e.kind === "edge" && wallEdgeKeys.has(canonicalEdgeKey(e.mid, e.yaw)));
+        worldSockets(cellKind, cellPose).some((e) => e.kind === "edge" && index.wallEdgeKeys.has(canonicalEdgeKey(e.mid, e.yaw)));
 
     const hasAdjSlab = (slabKind: PieceKind, slabPose: PiecePose): boolean => {
-        const peers = slabEdgesByKind.get(slabKind);
+        const peers = index.slabEdgesByKind.get(slabKind);
         if (!peers || peers.length === 0)
             return false;
         const tri = isTriangleSlab(slabKind);
@@ -180,9 +254,8 @@ export function canPlace(existing: readonly PlacedPiece[], kind: PieceKind, rawP
         return false;
     };
 
-    const poseKey = exactVecKey(pose.pos);
     if (kind === "FloorTriangle" || kind === "RoofTriangle") {
-        const below = triTopBases.get(poseKey);
+        const below = index.triTopBases.get(poseKey);
         if (!below)
             return { ok: false, reason: `a ${kind} needs a triangle foundation or triangle floor one storey below it` };
         if (wrapYaw(pose.yaw - below.pose.yaw) % 4 !== 0)
@@ -193,13 +266,13 @@ export function canPlace(existing: readonly PlacedPiece[], kind: PieceKind, rawP
     }
 
     if (kind === "Floor" || kind === "Roof") {
-        const stairAtCell = stairByPos.has(poseKey);
-        const stairOneBelow = stairByPos.get(exactVecKey(vSub(pose.pos, oneStoreyUp)));
+        const stairAtCell = index.stairByPos.has(poseKey);
+        const stairOneBelow = index.stairByPos.get(exactVecKey(vSub(pose.pos, oneStoreyUp)));
         if (kind === "Floor" && (stairAtCell || stairOneBelow))
             return { ok: false, reason: "a Floor cannot cap or occupy a stairwell cell" };
         if (kind === "Roof" && stairOneBelow)
             return { ok: false, reason: "a flat Roof cannot directly cap an open stairwell one storey below" };
-        const below = sqTopBases.get(poseKey);
+        const below = index.sqTopBases.get(poseKey);
         if (below) {
             if (wrapYaw(pose.yaw - below.pose.yaw) % 3 !== 0)
                 return { ok: false, reason: `${kind} yaw must align in 90° steps with support below` };
@@ -209,8 +282,8 @@ export function canPlace(existing: readonly PlacedPiece[], kind: PieceKind, rawP
         }
         if (kind === "Roof") {
             const twoStoreysDownPos = vSub(vSub(pose.pos, oneStoreyUp), oneStoreyUp);
-            const candidateStair = !stairAtCell ? stairByPos.get(exactVecKey(twoStoreysDownPos)) : undefined;
-            const stairBelow = candidateStair && !stairByPos.has(exactVecKey(vAdd(candidateStair.pose.pos, oneStoreyUp)))
+            const candidateStair = !stairAtCell ? index.stairByPos.get(exactVecKey(twoStoreysDownPos)) : undefined;
+            const stairBelow = candidateStair && !index.stairByPos.has(exactVecKey(vAdd(candidateStair.pose.pos, oneStoreyUp)))
                 ? candidateStair
                 : undefined;
             if (stairBelow) {
@@ -226,12 +299,12 @@ export function canPlace(existing: readonly PlacedPiece[], kind: PieceKind, rawP
 
     // Stairs
     const topPos = vAdd(pose.pos, oneStoreyUp);
-    if (floorOrRoofKeys.has(exactVecKey(topPos)))
+    if (index.floorOrRoofKeys.has(exactVecKey(topPos)))
         return { ok: false, reason: "stairs cannot rise into a solid floor or flat roof above" };
-    const baseCell = sqCellBases.get(poseKey);
+    const baseCell = index.sqCellBases.get(poseKey);
     if (baseCell)
         return wrapYaw(pose.yaw - baseCell.pose.yaw) % 3 === 0 ? { ok: true, reason: "" } : { ok: false, reason: "stairs yaw must align in 90° steps with base below" };
-    const stairUnder = stairByPos.get(exactVecKey(vSub(pose.pos, oneStoreyUp)));
+    const stairUnder = index.stairByPos.get(exactVecKey(vSub(pose.pos, oneStoreyUp)));
     if (stairUnder) {
         if (wrapYaw(pose.yaw - stairUnder.pose.yaw) % 3 !== 0)
             return { ok: false, reason: "stairs yaw must align in 90° steps with stairs below" };
@@ -240,4 +313,9 @@ export function canPlace(existing: readonly PlacedPiece[], kind: PieceKind, rawP
             : { ok: false, reason: "upper stairs need a wall or adjacent floor" };
     }
     return { ok: false, reason: "stairs need a square foundation, floor, or stairwell below" };
+}
+
+/** Whether a piece may be placed at a pose, given what stands already. */
+export function canPlace(existing: readonly PlacedPiece[], kind: PieceKind, rawPose: PiecePose): { ok: boolean; reason: string } {
+    return canPlaceWithIndex(createPlacementIndex(existing), kind, rawPose);
 }
